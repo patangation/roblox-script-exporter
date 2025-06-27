@@ -1,0 +1,32 @@
+# Exported script directories
+*-scripts/
+
+# Roblox place files (usually too large for git)
+*.rbxl
+*.rbxlx
+
+# System files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE/Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+
+# Windows executable (if auto-generated)
+export-scripts.exe
+
+# Personal notes and documentation
+*.txt
+!README.txt
