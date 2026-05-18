@@ -1,9 +1,17 @@
-# Roblox Script Exporter
+# Roblox Script & Object Exporter
 
-A powerful Lua script that exports all scripts from Roblox place files (.rbxl) into organized directory structures, making it easy to version control, review, and manage your Roblox game code.
+A powerful toolset that exports scripts and the full object hierarchy from Roblox place files (`.rbxl`), making it easy to version control, audit, and manage your Roblox game.
+
+Two complementary tools — use them separately or together:
+
+| Tool | What it exports | Output format |
+|---|---|---|
+| `export-scripts.lua` | All Script / LocalScript / ModuleScript source code | `.lua` / `.server.lua` / `.client.lua` files |
+| `export-objects.lua` | Full instance hierarchy with serialized properties | Per-service `.json` files + `manifest.json` |
 
 ## 🚀 Features
 
+### `export-scripts.lua`
 - **Complete Script Export**: Extracts all Script, LocalScript, and ModuleScript instances from .rbxl files
 - **Organized Structure**: Maintains Roblox service hierarchy (ServerScriptService, ReplicatedStorage, etc.)
 - **Nested Script Support**: Handles scripts inside other scripts with special `_contents` folders
@@ -13,6 +21,17 @@ A powerful Lua script that exports all scripts from Roblox place files (.rbxl) i
   - `.client.lua` for Local Scripts  
   - `.lua` for Module Scripts
 - **Clean Naming**: Sanitizes file and folder names for filesystem compatibility
+
+### `export-objects.lua` *(new)*
+- **Full Hierarchy Export**: Every instance in the game tree — Parts, Models, GUIs, Constraints, Lights, Sounds, Values, etc.
+- **Rich Property Serialization**: 50+ classes covered; complex types (Vector3, CFrame, Color3, UDim2, Enums, Sequences…) are serialized to readable JSON structures
+- **Modes**:
+  - `objects` *(default)* — All instances with properties; scripts appear as metadata nodes (no Source)
+  - `all` — Everything including script Source code
+  - `no-scripts` — Exclude all script nodes entirely
+- **Class Filtering**: Export only specific classes (e.g. `--filter Part --filter MeshPart`)
+- **Per-service JSON files** + a `manifest.json` with stats and top-class breakdown
+- **Top-class statistics**: See how many of each instance type are in your game
 
 ## 📋 Prerequisites
 
@@ -41,60 +60,107 @@ Download from the [Lune releases page](https://github.com/lune-org/lune/releases
 
 ## 🎯 Usage
 
-### Basic Usage
+### Export scripts (`.lua` files)
 ```bash
+# Basic — creates MyGame-scripts/
 lune run export-scripts.lua MyGame.rbxl
-```
 
-This will create a folder named `MyGame-scripts/` with all exported scripts.
-
-### Custom Output Directory
-```bash
+# Custom output directory
 lune run export-scripts.lua MyGame.rbxl my-custom-folder
 ```
 
-### Example Output Structure
+### Export objects (JSON hierarchy)
+```bash
+# Default: full hierarchy, scripts as metadata only
+lune run export-objects.lua MyGame.rbxl
+
+# Include script Source code in the JSON too
+lune run export-objects.lua MyGame.rbxl --mode all
+
+# Exclude scripts entirely
+lune run export-objects.lua MyGame.rbxl --mode no-scripts
+
+# Custom output folder
+lune run export-objects.lua MyGame.rbxl my-objects-folder
+
+# Filter to specific classes
+lune run export-objects.lua MyGame.rbxl --filter Part --filter MeshPart --filter Model
+
+# Limit recursion depth
+lune run export-objects.lua MyGame.rbxl --depth 10
+```
+
+### Export everything at once
+```bash
+lune run export-scripts.lua MyGame.rbxl MyGame-scripts
+lune run export-objects.lua MyGame.rbxl MyGame-objects --mode all
+```
+
+### Example output structure
+
+**Scripts export** (`export-scripts.lua`):
 ```
 MyGame-scripts/
-├── project-info.lua                 # Export metadata
+├── project-info.lua
 ├── ServerScriptService/
 │   ├── MainScript.server.lua
 │   └── Services/
 │       ├── PlayerManager.lua
 │       └── GameManager.lua
 ├── ReplicatedStorage/
-│   ├── Shared/
-│   │   ├── Config.lua
-│   │   └── Utilities.lua
-│   └── Packages/
-│       ├── Promise.lua
-│       └── Signal.lua
+│   └── Shared/
+│       ├── Config.lua
+│       └── Utilities.lua
 └── StarterPlayer/
     └── StarterPlayerScripts/
         └── ClientMain.client.lua
 ```
 
+**Objects export** (`export-objects.lua`):
+```
+MyGame-objects/
+├── manifest.json                    # Stats + per-service summary
+├── Workspace.json                   # Full Workspace tree with properties
+├── ServerScriptService.json
+├── ReplicatedStorage.json
+├── StarterGui.json
+└── Lighting.json
+```
+
+Each JSON node looks like:
+```json
+{
+  "name": "SpawnPoint",
+  "class": "SpawnLocation",
+  "properties": {
+    "Size":     { "_type": "Vector3", "x": 6, "y": 1, "z": 6 },
+    "Position": { "_type": "Vector3", "x": 0, "y": 0.5, "z": 0 },
+    "Color":    { "_type": "Color3",  "r": 107, "g": 127, "b": 107, "hex": "#6B7F6B" },
+    "Anchored": true,
+    "Material": { "_type": "Enum", "enumType": "Material", "value": "SmoothPlastic" }
+  },
+  "children": []
+}
+```
+
 ## 📂 Project Structure
 
-- `export-scripts.lua` - Main exporter script
-- `export-scripts.exe` - Pre-compiled Windows executable (if available)
-- `rokit.toml` - Rokit configuration for dependency management
-- Example game files and exported scripts for reference
+- `export-scripts.lua` — Exports all scripts as `.lua` files
+- `export-objects.lua` — Exports full object hierarchy as JSON *(new)*
+- `rokit.toml` — Rokit/Lune dependency configuration
 
 ## 🔧 Configuration
 
-The exporter can be customized by modifying the `CONFIG` table in `export-scripts.lua`:
+### `export-scripts.lua`
+Modify the `CONFIG` table at the top of the file:
 
 ```lua
 local CONFIG = {
-    -- File extensions for different script types
     extensions = {
         Script = ".server.lua",
         LocalScript = ".client.lua", 
         ModuleScript = ".lua"
     },
-    
-    -- Services to export (in priority order)
     services = {
         "ServerScriptService",
         "ReplicatedStorage", 
@@ -102,23 +168,40 @@ local CONFIG = {
         "StarterPlayer",
         -- ... add more services as needed
     },
-    
-    -- Skip these instances completely
-    skipInstances = {
-        "Camera",
-        "Terrain"
-    }
+    skipInstances = { "Camera", "Terrain" }
 }
 ```
 
+### `export-objects.lua`
+All options are CLI flags — no file editing needed:
+
+| Flag | Default | Description |
+|---|---|---|
+| `--mode objects` | ✓ | All instances; scripts as metadata (no Source) |
+| `--mode all` | | All instances including script Source |
+| `--mode no-scripts` | | Exclude all script instances |
+| `--filter <Class>` | | Only include this ClassName (repeatable) |
+| `--depth <n>` | 50 | Max recursion depth |
+
+The `services` list and `skipInstances` can be edited in the `CONFIG` table inside the file.
+
 ## 🏗️ How It Works
 
+### `export-scripts.lua`
 1. **Reads** the .rbxl file and deserializes it using Lune's Roblox API
-2. **Traverses** each configured service (ServerScriptService, ReplicatedStorage, etc.)
-3. **Identifies** all script instances recursively, including nested scripts
+2. **Traverses** each configured service recursively
+3. **Identifies** all Script, LocalScript, and ModuleScript instances
 4. **Extracts** source code and metadata from each script
-5. **Organizes** scripts into a clean directory structure
-6. **Preserves** important information like script properties and hierarchy in file headers
+5. **Organizes** scripts into a clean directory structure mirroring the Roblox hierarchy
+6. **Preserves** script properties in file headers
+
+### `export-objects.lua`
+1. **Reads & deserializes** the .rbxl file
+2. **Traverses** all services in the configured list
+3. **Builds a tree** of every instance, respecting mode and depth settings
+4. **Serializes properties** with full type awareness (Vector3, CFrame, Color3, Enums, UDim2, Sequences…)
+5. **Writes** one `.json` file per service plus a `manifest.json` summary
+6. **Reports** top-class statistics so you can see what your game is made of
 
 ## 📝 Script Headers
 
